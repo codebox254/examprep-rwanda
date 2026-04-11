@@ -34,6 +34,7 @@ export default function AssessmentPage() {
   }, [router]);
 
   async function handleDownloadPDF() {
+    if (!data) return;
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   
