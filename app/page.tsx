@@ -85,7 +85,7 @@ export default function Home() {
           ExamPrep Rwanda
         </h1>
         <p className="text-gray-500 dark:text-gray-400 text-lg">
-          Senior 6 PCM · AI-Generated Practice Assessments
+          Senior 6 GE · AI-Generated Practice Assessments
         </p>
       </div>
 
@@ -203,7 +203,7 @@ export default function Home() {
 
       {/* Footer */}
       <p className="mt-8 text-xs text-gray-400 dark:text-gray-600">
-        Powered by Google Gemini · Built for Rwanda S6 PCM students
+        Powered by Google Gemini · Built for Rwanda S6 GE students
       </p>
     </main>
   );
