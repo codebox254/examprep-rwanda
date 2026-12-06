@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+// A single large generation can take a while; the default serverless limit is too short.
+export const maxDuration = 60;
+
+// Model name lives in an env var so a future retirement is a Vercel settings change, not a code change.
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
+
 function buildPrompt(
   subject: string, unit: string, difficulty: string,
   mcqCount: number, tfCount: number, fillCount: number, openCount: number
@@ -22,41 +28,28 @@ Keep explanations and model answers concise. Cover all topics in ${unit}. Half o
 
 async function callGemini(prompt: string): Promise<string> {
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models?key=GEMINI_API_KEY`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': process.env.GEMINI_API_KEY ?? '',
+      },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
           temperature: 0.7,
           maxOutputTokens: 32768,
+          responseMimeType: 'application/json',
         },
       }),
     }
   );
-  if (!response.ok) throw new Error(`Gemini error: ${response.status}`);
+  if (!response.ok) {
+    throw new Error(`Gemini error: ${response.status} (${GEMINI_MODEL}) ${(await response.text()).slice(0, 300)}`);
+  }
   const data = await response.json();
   return data.candidates[0].content.parts[0].text;
-}
-
-async function callGroq(prompt: string): Promise<string> {
-  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
-    },
-    body: JSON.stringify({
-      model: 'llama-3.3-70b-versatile',
-      messages: [{ role: 'user', content: prompt }],
-      temperature: 0.7,
-      max_tokens: 8192,
-    }),
-  });
-  if (!response.ok) throw new Error(`Groq error: ${response.status}`);
-  const data = await response.json();
-  return data.choices[0].message.content;
 }
 
 function parseJSON(raw: string) {
@@ -80,19 +73,10 @@ export async function POST(req: NextRequest) {
 
     const prompt = buildPrompt(subject, unit, difficulty, mcqCount, tfCount, fillCount, openCount);
 
-    let raw: string;
-    let usedModel = 'gemini';
-
-    try {
-      raw = await callGemini(prompt);
-    } catch (geminiError) {
-      console.warn('Gemini failed, trying Groq...', geminiError);
-      usedModel = 'groq';
-      raw = await callGroq(prompt);
-    }
+    const raw = await callGemini(prompt);
 
     const parsed = parseJSON(raw);
-    parsed._model = usedModel;
+    parsed._model = 'gemini';
 
     return NextResponse.json(parsed);
   } catch (error) {
